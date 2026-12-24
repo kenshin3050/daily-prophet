@@ -149,28 +149,45 @@ export function buildMorningMessages({ sections, journal, failures }) {
 // 知らない言葉を覚えるのが目的なので、めくらせず意味と使い方をその場で読ませる（2026-12-24の選択）
 function termBubble(term) {
   const heading = term.reading ? `${term.term}（${term.reading}）` : term.term;
+  const contents = [
+    badgeRow(term.category, TERM_COLORS[term.category] ?? "#475569"),
+    { type: "text", text: heading, weight: "bold", size: "lg", wrap: true },
+  ];
+
+  // 略語の正式名称。語源が分かると意味を取り違えにくいので見出しの直下に置く
+  if (term.fullName) {
+    contents.push({ type: "text", text: term.fullName, size: "xxs", color: "#999999", wrap: true });
+  }
+
+  contents.push(
+    { type: "text", text: term.meaning, size: "sm", color: "#444444", wrap: true },
+    {
+      type: "box",
+      layout: "vertical",
+      backgroundColor: "#f3f4f6",
+      cornerRadius: "md",
+      paddingAll: "10px",
+      contents: [{ type: "text", text: term.example, size: "xs", color: "#555555", wrap: true }],
+    }
+  );
+
+  // 混同しやすい語との違い（書ける用語のときだけ付く）
+  if (term.confusion) {
+    contents.push({
+      type: "box",
+      layout: "baseline",
+      spacing: "sm",
+      contents: [
+        { type: "text", text: "⚠", size: "xs", flex: 0, color: "#b45309" },
+        { type: "text", text: term.confusion, size: "xs", color: "#b45309", wrap: true },
+      ],
+    });
+  }
 
   return {
     type: "bubble",
     size: "kilo",
-    body: {
-      type: "box",
-      layout: "vertical",
-      spacing: "md",
-      contents: [
-        badgeRow(term.category, TERM_COLORS[term.category] ?? "#475569"),
-        { type: "text", text: heading, weight: "bold", size: "lg", wrap: true },
-        { type: "text", text: term.meaning, size: "sm", color: "#444444", wrap: true },
-        {
-          type: "box",
-          layout: "vertical",
-          backgroundColor: "#f3f4f6",
-          cornerRadius: "md",
-          paddingAll: "10px",
-          contents: [{ type: "text", text: term.example, size: "xs", color: "#555555", wrap: true }],
-        },
-      ],
-    },
+    body: { type: "box", layout: "vertical", spacing: "md", contents },
   };
 }
 

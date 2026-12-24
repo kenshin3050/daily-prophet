@@ -80,16 +80,22 @@ ${avoid}
   「IT」はシステム開発や運用、ベンダーとのやり取りで使う用語にする。
 
 # 書き方
-- **term**: 用語そのもの。略語なら正式名称はmeaningの側で触れる。
+- **term**: 用語そのもの。
 - **reading**: 読み方が難しい漢語のときだけ、ひらがなで読みを入れる。読みが自明なカタカナ語や英略語は空文字にする。
+- **fullName**: 略語なら正式名称（英語の綴りとその定訳）、カタカナ語なら元の英語を書く。
+  例: RFP →「Request for Proposal（提案依頼書）」。日本語の用語で正式名称がないものは空文字にする。
 - **meaning**: 60字以内で意味を説明する。「要するに何か」が1読で分かる平易な日本語にする。
+  **誰が誰に対して行うことなのかを取り違えないこと**（例: RFPは発注者が受注候補のベンダーに出す文書であり、逆ではない）。
 - **example**: 実際の職場での言い回しを、かぎかっこ付きの短いセリフで40字以内。文脈が分かる形にする。
+- **confusion**: 混同しやすい別の用語があるときだけ、その違いを40字以内で書く
+  （例: 稟議なら「決裁は最終的に承認する行為そのもので、稟議はその承認を得るための手続き」）。
+  自信を持って書ける違いがないときは空文字にする。無理にひねり出さないこと。
 
 # 出力形式
 以下のスキーマのJSON配列だけを出力してください（説明文やMarkdownのコードフェンスは不要）。
 ちょうど${assignments.length}件、指定の順番で出力すること。
 [
-  { "category": "共通", "term": "稟議", "reading": "りんぎ", "meaning": "...", "example": "「その発注、稟議通してから進めて」" }
+  { "category": "共通", "term": "稟議", "reading": "りんぎ", "fullName": "", "meaning": "...", "example": "「その発注、稟議通してから進めて」", "confusion": "..." }
 ]`;
 }
 
@@ -97,7 +103,12 @@ ${avoid}
 // 自明な読みを付けてくるうえ、「で，すくりさーち」と崩れることもあったため、コード側で落とす
 function normalize(item) {
   const hasKanji = /[\u4e00-\u9fff]/.test(item.term);
-  return { ...item, reading: hasKanji ? item.reading || "" : "" };
+  return {
+    ...item,
+    reading: hasKanji ? item.reading || "" : "",
+    fullName: item.fullName || "",
+    confusion: item.confusion || "",
+  };
 }
 
 function isValid(item) {
@@ -115,27 +126,43 @@ function isValid(item) {
 // LLMは実在しない用語を作ることがある（実測で「デスデスク」＝デスクリサーチの誤りを出した）。
 // 学習用なので造語を教えてしまうと実害があるため、生成後にもう一度かけて実在確認する。
 // 確認自体に失敗したら、元の結果をそのまま使う（配信を止めるほどではない）
-async function verifyTerms(terms) {
-  const prompt = `次のビジネス用語リストを校正してください。
+export async function verifyTerms(terms) {
+  const prompt = `あなたはビジネス用語辞典の校閲者です。次の用語カードを1件ずつ厳密に校正してください。
 
 ${JSON.stringify(terms, null, 2)}
 
-各要素について、termが日本のビジネス現場で実際に定着して使われている用語かを厳しく判定し、次のとおり直してください。
-- 表記の誤りがあれば正しい表記に直す（例: 「デスデスク」→「デスクリサーチ」）
-- 実在しない造語なら、同じcategoryで同じ趣旨の、定着した別の用語に差し替える（meaningとexampleも書き直す）
-- meaningが事実として誤っていれば直す
-- 問題がなければそのまま返す
+各要素について、以下をこの順に確認し、誤りがあれば直してください。推測で補わず、確実なことだけを書くこと。
+1. **term**: 日本のビジネス現場で実際に定着している表記か。造語や誤記なら正しい表記に直す（例: 「デスデスク」→「デスクリサーチ」）。
+   実在しない用語なら、同じcategoryで同じ趣旨の定着した別の用語に差し替える（他の項目も書き直す）。
+2. **fullName**: 略語の正式名称・英語の綴り・定訳が正しいか。確信が持てないなら空文字にする。
+3. **meaning**: **「誰が誰に対して」「何のために」が逆になっていないか**を最優先で確認する。
+   例: RFPは発注者が受注候補のベンダーに出す文書であって、ベンダーが出すものではない。
+   主体・相手・方向が怪しければ必ず直すこと。
+4. **meaning**: そのほかに事実の誤り、範囲の取り違え、言い過ぎがないか。
+5. **example**: 実際の職場で言う言い回しとして自然か。不自然なら直す。
+6. **confusion**: 書かれている区別が正しいか。誤っている、または自信を持って書けないなら**空文字にする**（無理に残さない）。
+   残す場合は**「どう違うのか」を必ず書くこと**。「〜との混同に注意が必要です」のように、違いを説明せず
+   注意を促すだけの文に書き換えてはいけない（例: ○「RFIは先に情報収集するための依頼で、RFPはその後に具体的な提案を求めるもの」）。
 
 入力と同じスキーマ・同じ件数・同じ順番のJSON配列だけを出力してください（説明文やコードフェンスは不要）。`;
 
   try {
-    const checked = await callGemini(prompt);
+    // 生成と同じモデルだと自分の誤りを見落としやすいので、別系統のモデルを先に試す
+    const checked = await callGemini(prompt, [
+      "gemini-3-flash-preview",
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+    ]);
     if (!Array.isArray(checked) || checked.length !== terms.length) return terms;
     const valid = checked.filter(isValid);
     if (valid.length !== terms.length) return terms;
     for (let i = 0; i < terms.length; i++) {
       if (valid[i].term !== terms[i].term) {
-        console.log(`校正: 「${terms[i].term}」→「${valid[i].term}」`);
+        console.log(`校正（用語差し替え）: 「${terms[i].term}」→「${valid[i].term}」`);
+      } else if (valid[i].meaning !== terms[i].meaning) {
+        console.log(`校正（説明修正）: ${valid[i].term}`);
+        console.log(`  旧: ${terms[i].meaning}`);
+        console.log(`  新: ${valid[i].meaning}`);
       }
     }
     return valid.map(normalize);
@@ -167,7 +194,11 @@ export function formatTermsText(terms) {
   const body = terms
     .map((t) => {
       const head = t.reading ? `${t.term}（${t.reading}）` : t.term;
-      return `［${t.category}］${head}\n${t.meaning}\n${t.example}`;
+      const lines = [`［${t.category}］${head}`];
+      if (t.fullName) lines.push(t.fullName);
+      lines.push(t.meaning, t.example);
+      if (t.confusion) lines.push(`混同注意: ${t.confusion}`);
+      return lines.join("\n");
     })
     .join("\n\n");
   return `ビジネス用語 今日の${terms.length}語\n\n${body}`;

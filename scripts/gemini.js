@@ -10,15 +10,16 @@ const MODEL_ATTEMPTS = [
   "gemini-2.5-flash-lite",
 ];
 
-// プロンプトを投げてJSONを受け取る（generationConfigでJSON出力を強制している）
-export async function callGemini(prompt) {
+// プロンプトを投げてJSONを受け取る（generationConfigでJSON出力を強制している）。
+// modelsを渡すと試行するモデルの並びを差し替えられる（校正を別モデルにかけるのに使う）
+export async function callGemini(prompt, models = MODEL_ATTEMPTS) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY が設定されていません（.env を確認）");
 
   let lastError;
 
-  for (let attempt = 1; attempt <= MODEL_ATTEMPTS.length; attempt++) {
-    const model = MODEL_ATTEMPTS[attempt - 1];
+  for (let attempt = 1; attempt <= models.length; attempt++) {
+    const model = models[attempt - 1];
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -49,7 +50,7 @@ export async function callGemini(prompt) {
     } catch (err) {
       lastError = err;
       console.error(`Gemini呼び出し失敗（${attempt}回目・${model}）: ${err.message}`);
-      if (attempt < MODEL_ATTEMPTS.length) {
+      if (attempt < models.length) {
         await new Promise((resolve) => setTimeout(resolve, attempt * 15_000));
       }
     }
