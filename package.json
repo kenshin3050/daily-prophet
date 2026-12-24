@@ -8,7 +8,7 @@
     "test-broadcast": "node --env-file=.env scripts/test-broadcast.js",
     "build-digest": "node --env-file=.env scripts/build-digest.js",
     "send-morning": "node --env-file=.env scripts/send-morning.js",
-    "build-quiz": "node --env-file=.env scripts/build-quiz.js",
-    "send-quiz": "node --env-file=.env scripts/send-quiz.js"
+    "build-terms": "node --env-file=.env scripts/build-terms.js",
+    "send-terms": "node --env-file=.env scripts/send-terms.js"
   }
 }

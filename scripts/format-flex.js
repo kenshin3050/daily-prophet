@@ -12,7 +12,12 @@ const BADGE_COLORS = {
   journal: "#b45309", // 茶
 };
 
-const CHOICE_LABELS = ["ア", "イ", "ウ", "エ"];
+// ビジネス用語は別ボット（別トーク）なので、新聞とは別系統の色にしている
+const TERM_COLORS = {
+  共通: "#475569", // 灰青
+  コンサル: "#7c3aed", // 紫
+  IT: "#0891b2", // 水色
+};
 
 // 内容に合わせて幅が決まるバッジ（flex:0 + fillerで左寄せのまま content 幅になる）
 function badgeRow(text, color) {
@@ -140,80 +145,43 @@ export function buildMorningMessages({ sections, journal, failures }) {
   return messages;
 }
 
-function sectionHeader(text, color) {
+// ビジネス用語カード: バッジ / 用語（読み） / 意味 / 例文 を1枚に収める。
+// 知らない言葉を覚えるのが目的なので、めくらせず意味と使い方をその場で読ませる（2026-12-24の選択）
+function termBubble(term) {
+  const heading = term.reading ? `${term.term}（${term.reading}）` : term.term;
+
   return {
-    type: "box",
-    layout: "vertical",
-    contents: [{ type: "text", text, size: "xxs", color: "#ffffff", weight: "bold" }],
-    backgroundColor: color,
-    paddingAll: "6px",
-    paddingStart: "12px",
-    paddingEnd: "12px",
+    type: "bubble",
+    size: "kilo",
+    body: {
+      type: "box",
+      layout: "vertical",
+      spacing: "md",
+      contents: [
+        badgeRow(term.category, TERM_COLORS[term.category] ?? "#475569"),
+        { type: "text", text: heading, weight: "bold", size: "lg", wrap: true },
+        { type: "text", text: term.meaning, size: "sm", color: "#444444", wrap: true },
+        {
+          type: "box",
+          layout: "vertical",
+          backgroundColor: "#f3f4f6",
+          cornerRadius: "md",
+          paddingAll: "10px",
+          contents: [{ type: "text", text: term.example, size: "xs", color: "#555555", wrap: true }],
+        },
+      ],
+    },
   };
 }
 
-// 問題カードの次に答えカードが来るよう交互に並べる。
-// 考えてから横スワイプして答え合わせできる（Broadcastではタップで開く仕掛けが作れないため）
-function quizBubbles(quiz) {
-  const bubbles = [];
-
-  quiz.forEach((q, i) => {
-    bubbles.push({
-      type: "bubble",
-      size: "kilo",
-      header: sectionHeader(`基本情報 問${i + 1}［${q.area}］`, "#2d6cdf"),
-      body: {
-        type: "box",
-        layout: "vertical",
-        spacing: "sm",
-        contents: [
-          { type: "text", text: q.question, size: "sm", weight: "bold", wrap: true },
-          ...q.choices.map((choice, j) => ({
-            type: "text",
-            text: `${CHOICE_LABELS[j]}. ${choice}`,
-            size: "xs",
-            color: "#555555",
-            wrap: true,
-          })),
-          { type: "text", text: "→ 次のカードが答え", size: "xxs", color: "#aaaaaa" },
-        ],
-      },
-    });
-
-    bubbles.push({
-      type: "bubble",
-      size: "kilo",
-      header: sectionHeader(`問${i + 1} の答え`, "#1f7a5c"),
-      body: {
-        type: "box",
-        layout: "vertical",
-        spacing: "sm",
-        contents: [
-          {
-            type: "text",
-            text: `${CHOICE_LABELS[q.answerIndex]}. ${q.choices[q.answerIndex]}`,
-            size: "md",
-            weight: "bold",
-            color: "#1f7a5c",
-            wrap: true,
-          },
-          { type: "text", text: q.explanation, size: "xs", color: "#555555", wrap: true },
-        ],
-      },
-    });
-  });
-
-  return bubbles;
-}
-
-// クイズは専用ボット（別トーク）から単独で送るため、見出しも自前で持つ
-export function buildQuizMessages(quiz) {
+// 用語は専用ボット（別トーク）から単独で送るため、見出しも自前で持つ
+export function buildTermMessages(terms) {
   return [
-    { type: "text", text: `📝 基本情報 今日の${quiz.length}問` },
+    { type: "text", text: `📖 ビジネス用語 今日の${terms.length}語` },
     {
       type: "flex",
-      altText: `基本情報技術者 今日の${quiz.length}問`,
-      contents: { type: "carousel", contents: quizBubbles(quiz) },
+      altText: `ビジネス用語 ${terms.map((t) => t.term).join("・")}`,
+      contents: { type: "carousel", contents: terms.map(termBubble) },
     },
   ];
 }

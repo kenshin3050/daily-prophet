@@ -44,12 +44,12 @@ jobs:
           JOURNAL_LABEL: ${{ secrets.JOURNAL_LABEL }}
           # 手動実行（workflow_dispatch）のときは待たずに即送信する
           TARGET_TIME_JST: ${{ github.event_name == 'schedule' && '07:00' || '' }}
-      # 基本情報クイズは別のLINEボット（＝別トーク）から送る。朝刊と通知が混ざらないようにするため。
+      # ビジネス用語は別のLINEボット（＝別トーク）から送る。朝刊と通知が混ざらないようにするため。
       # cronを増やさずに済むよう、同じrunの別ステップとして実行している。
-      # クイズは付録なので、失敗しても朝刊の成否には影響させない
-      - name: Send quiz (separate LINE bot)
+      # 付録なので、失敗しても朝刊の成否には影響させない
+      - name: Send business terms (separate LINE bot)
         continue-on-error: true
-        run: node scripts/send-quiz.js
+        run: node scripts/send-terms.js
         env:
           LINE_CHANNEL_ACCESS_TOKEN_QUIZ: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN_QUIZ }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
